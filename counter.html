@@ -1,0 +1,108 @@
+<!-- JRX VISITOR COUNTER – EMBED READY FOR GOOGLE SITES -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>JRX Visitor Counter</title>
+<style>
+body { margin:0; background:transparent; font-family:Inter,system-ui,Arial; display:flex; justify-content:center; align-items:center; height:100vh;}
+#vc-card { background: linear-gradient(180deg,#050008,#0a0010); color: #f2d6ff; border-radius: 14px; padding: 14px; border: 1px solid rgba(214,0,255,.3); box-shadow: 0 0 25px rgba(214,0,255,.35); font-family: Inter,system-ui,Arial; transition: .25s; width: 320px; }
+#vc-card:hover { transform: scale(1.06); box-shadow:0 0 50px rgba(214,0,255,.6);}
+.vc-header{ display:flex; justify-content:space-between; margin-bottom:10px;}
+.vc-header h3{margin:0;color:#ffd1ff}
+.vc-body .vc-row{ display:flex; justify-content:space-between; padding:6px 0; font-weight:600;}
+.vc-body span:last-child{ color:#fff; text-shadow:0 0 6px #d600ff;}
+.vc-footer{ margin-top:8px; text-align:right; font-size:11px; color:#caa2ff;}
+</style>
+</head>
+<body>
+
+<div id="jrx-visit-counter">
+  <div id="vc-card">
+    <div class="vc-header">
+      <h3>Visitors</h3>
+      <small>Realtime</small>
+    </div>
+    <div class="vc-body">
+      <div class="vc-row"><span>Online:</span><span id="vc-online">0</span></div>
+      <div class="vc-row"><span>Today:</span><span id="vc-today">0</span></div>
+      <div class="vc-row"><span>Yesterday:</span><span id="vc-yesterday">0</span></div>
+      <div class="vc-row"><span>Total:</span><span id="vc-total">0</span></div>
+      <div class="vc-row"><span>This page:</span><span id="vc-page">0</span></div>
+      <div class="vc-row"><span>Peak today:</span><span id="vc-peak">0</span></div>
+    </div>
+    <div class="vc-footer">
+      <small id="vc-last">updated: —</small>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<script>
+/* === Firebase Init === */
+firebase.initializeApp({
+  apiKey: "AIzaSyBwVU1n46s0ksmMvsf-IV5RMHjMvc3YqkQ",
+  authDomain: "jrx-games.firebaseapp.com",
+  databaseURL: "https://jrx-games-default-rtdb.firebaseio.com",
+  projectId: "jrx-games",
+  storageBucket: "jrx-games.firebasestorage.app",
+  messagingSenderId: "42801172570",
+  appId: "1:42801172570:web:3e9a0e8da71f3d24a9c863"
+});
+
+const db = firebase.database();
+const page = "fun-learningk-12"; // unique for this page
+const today = new Date().toISOString().slice(0,10);
+const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+const session = "s_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+const onceKey = "jrx_" + page + "_" + today;
+
+/* === Animate numbers smoothly === */
+function anim(id, val){
+  const e=document.getElementById(id);
+  let c=+e.textContent||0;
+  const step=(val-c)/15;
+  let i=0;
+  const t=setInterval(()=>{
+    c+=step; i++;
+    e.textContent=Math.round(c);
+    if(i>=15){ e.textContent=val; clearInterval(t);}
+  },20);
+}
+
+/* === Count new visit once per device per day === */
+if(!localStorage.getItem(onceKey)){
+  db.ref("stats/total").transaction(v=>(v||0)+1);
+  db.ref("stats/daily/"+today).transaction(v=>(v||0)+1);
+  db.ref("stats/pages/"+page).transaction(v=>(v||0)+1);
+  localStorage.setItem(onceKey,"1");
+}
+
+/* === Online users === */
+const pRef = db.ref("presence/"+session);
+pRef.set({t: firebase.database.ServerValue.TIMESTAMP});
+pRef.onDisconnect().remove();
+setInterval(()=>pRef.update({t: firebase.database.ServerValue.TIMESTAMP}),20000);
+
+db.ref("presence").on("value", s=>{
+  let n=0, now=Date.now();
+  s.forEach(c=>{ if(now - c.val().t < 120000) n++; });
+  anim("vc-online", n);
+
+  db.ref("stats/peak/"+today).transaction(v=>Math.max(v||0,n));
+  db.ref("stats/peak/"+today).once("value", s=>anim("vc-peak", s.val()||0));
+
+  document.getElementById("vc-last").textContent = "updated: "+new Date().toLocaleTimeString();
+});
+
+/* === Stats listeners === */
+db.ref("stats/total").on("value", s=>anim("vc-total", s.val()||0));
+db.ref("stats/daily/"+today).on("value", s=>anim("vc-today", s.val()||0));
+db.ref("stats/daily/"+yesterday).on("value", s=>anim("vc-yesterday", s.val()||0));
+db.ref("stats/pages/"+page).on("value", s=>anim("vc-page", s.val()||0));
+</script>
+
+</body>
+</html>
